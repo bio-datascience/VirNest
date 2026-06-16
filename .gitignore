@@ -1,0 +1,43 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environments
+.venv/
+venv/
+env/
+*.conda/
+
+# Data and pipeline outputs (go to Zenodo, not GitHub)
+data/
+output/
+temporary_store/
+logs/
+*.log
+
+# Large binaries / installer artifacts
+*.deb
+*.tar.gz
+*.zip
+
+# Sphinx build output
+docs/_build/
