@@ -193,12 +193,10 @@ REFERENCE_OUTPUT_DIR = REPO_ROOT / "data" / "virnest_output"
 REFERENCE_GOLDEN = {
     "plain":      {"rows": 1083, "cols": 6,  "lev0": 184, "lev1": 53},
     "annotated":  {"rows": 1083, "cols": 15, "n_refseq": 97, "n_query": 986},
-    "taxonomy":   {"rows": 977,  "cols": 14},
 }
 
 REF_TAXONOMY_COLS = ("organism_name", "kingdom", "phylum", "class", "order", "family", "genus",
                      "origin", "is_reference")
-TAX_ANN_COLS = ("kingdom", "phylum", "family", "genus", "is_reference")
 
 
 class TestReferenceOutputs:
@@ -288,38 +286,6 @@ class TestReferenceOutputs:
         non_prefixed = [i for i in ref.index if not str(i).startswith("REFSEQ|")]
         assert len(non_prefixed) == 0, (
             f"{len(non_prefixed)} RefSeq entries lack 'REFSEQ|' index prefix"
-        )
-
-    # --- taxonomy-annotated hierarchy ---
-
-    def test_taxonomy_annotated_exists(self):
-        assert (REFERENCE_OUTPUT_DIR / "vOTU" / "hierarchy" /
-                "vOTU_DF_treshold_0.8.taxonomy_annotated.csv.gz").exists()
-
-    def test_taxonomy_annotated_shape(self):
-        df = self._hier("vOTU_DF_treshold_0.8.taxonomy_annotated.csv.gz")
-        g = REFERENCE_GOLDEN["taxonomy"]
-        assert df.shape == (g["rows"], g["cols"]), (
-            f"Taxonomy-annotated shape {df.shape} != ({g['rows']}, {g['cols']})"
-        )
-
-    def test_taxonomy_annotated_has_taxonomy_columns(self):
-        df = self._hier("vOTU_DF_treshold_0.8.taxonomy_annotated.csv.gz")
-        for col in TAX_ANN_COLS:
-            assert col in df.columns, f"Taxonomy-annotated missing column '{col}'"
-
-    def test_taxonomy_annotated_query_only(self):
-        """taxonomy_annotated must contain only query contigs, no RefSeq entries."""
-        df = self._hier("vOTU_DF_treshold_0.8.taxonomy_annotated.csv.gz")
-        refseq = [i for i in df.index if str(i).startswith("REFSEQ|")]
-        assert len(refseq) == 0, (
-            f"taxonomy_annotated contains {len(refseq)} RefSeq entries (should be 0)"
-        )
-
-    def test_taxonomy_annotated_all_false_is_reference(self):
-        df = self._hier("vOTU_DF_treshold_0.8.taxonomy_annotated.csv.gz")
-        assert (df["is_reference"] == False).all(), (
-            "taxonomy_annotated contains is_reference=True entries"
         )
 
     # --- run log ---

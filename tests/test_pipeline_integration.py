@@ -52,7 +52,7 @@ def _within_tolerance(actual: int, expected: int, tol: float = TOLERANCE) -> boo
 
 def _import_or_skip():
     try:
-        from Virnest.run_virnest import run_virnest_custom
+        from virnest.run_virnest import run_virnest_custom
         return run_virnest_custom
     except ImportError as exc:
         pytest.skip(f"Could not import run_virnest_custom (graph-tool available?): {exc}")
@@ -133,10 +133,12 @@ def test_pipeline_with_reference():
     Uses net_query_plus_refseq.m8 and merged_proteins_contigs.csv.gz.
     Golden reference: data/virnest_output/ (unifrac_unweighted + multigraph).
 
-    Validates three output files:
+    Validates two output files:
       - vOTU_DF_treshold_0.8.csv.gz          plain hierarchy
-      - vOTU_DF_treshold_0.8.annotated.csv.gz with taxonomy columns + is_reference
-      - vOTU_DF_treshold_0.8.taxonomy_annotated.csv.gz  query-only with majority-vote taxonomy
+      - vOTU_DF_treshold_0.8.annotated.csv.gz  single table, full vOTU hierarchy for every
+        contig; query contigs have NaN taxonomy, RefSeq contigs carry their taxonomy.
+        No automatic taxonomy assignment — query/reference matches are read off by
+        shared lev0..lev_root cluster IDs.
     """
     run_virnest_custom = _import_or_skip()
 
@@ -202,5 +204,3 @@ def test_pipeline_with_reference():
             "Some RefSeq entries are missing organism_name"
         )
 
-        # Note: taxonomy_annotated is only in pre-computed data/virnest_output/ (validated by
-        # TestReferenceOutputs). The current pipeline code does not produce it on a live run.

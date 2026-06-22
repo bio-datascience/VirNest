@@ -6,9 +6,6 @@ from typing import Dict
 
 import pandas as pd
 
-# Taxonomy columns suitable for majority-vote assignment (organism_name/origin are RefSeq-specific)
-_TAX_COLS = ("kingdom", "phylum", "class", "order", "family", "genus")
-
 
 def load_reference_taxonomy(taxonomy_csv: str, reference_prefix: str = "REFSEQ|") -> pd.DataFrame:
     tax = pd.read_csv(taxonomy_csv)
@@ -27,56 +24,6 @@ def annotate_votu_df(votu_df: pd.DataFrame, taxonomy_df: pd.DataFrame) -> pd.Dat
     out = out.merge(taxonomy_df, on="contig_id", how="left")
     out["is_reference"] = out["contig_id"].str.startswith("REFSEQ|")
     return out
-
-
-def majority_vote_taxonomy(annotated_df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Assign majority-vote taxonomy to query contigs from co-clustered RefSeq entries.
-
-    Works from the finest hierarchy level (lev0) to the coarsest, filling taxonomy
-    for each query contig at the finest level where it shares a cluster with at least
-    one RefSeq genome.  Query contigs that co-cluster with no RefSeq entry at any
-    level are excluded from the output.
-
-    Parameters
-    ----------
-    annotated_df : output of annotate_votu_df — rows for both query and RefSeq entries,
-                   columns: contig_id, lev0..lev_root, organism_name, kingdom, phylum,
-                   class, order, family, genus, origin, is_reference.
-
-    Returns
-    -------
-    DataFrame of query-only rows with vOTU hierarchy columns and taxonomy columns
-    filled by majority vote.  organism_name and origin (RefSeq-specific) are dropped.
-    """
-    level_cols = [c for c in annotated_df.columns if c.startswith("lev") and c != "lev_root"]
-    tax_cols = [c for c in _TAX_COLS if c in annotated_df.columns]
-
-    ref = annotated_df[annotated_df["is_reference"]]
-    query = annotated_df[~annotated_df["is_reference"]].copy()
-
-    # Reset taxonomy columns — filled progressively from finest to coarsest level
-    for col in tax_cols:
-        query[col] = None
-
-    for level in level_cols:
-        for col in tax_cols:
-            ref_votes = ref[[level, col]].dropna(subset=[col])
-            if ref_votes.empty:
-                continue
-            mode_map = (
-                ref_votes.groupby(level)[col]
-                .agg(lambda x: x.mode().iloc[0])
-            )
-            unassigned = query[col].isna()
-            if unassigned.any():
-                query.loc[unassigned, col] = query.loc[unassigned, level].map(mode_map)
-
-    # Drop query contigs that share no cluster with any RefSeq at any level
-    has_taxonomy = query[tax_cols].notna().any(axis=1)
-    result = query[has_taxonomy].copy()
-
-    return result.drop(columns=["organism_name", "origin"], errors="ignore").reset_index(drop=True)
 
 
 def read_abundance_matrix(path: Path) -> pd.DataFrame:

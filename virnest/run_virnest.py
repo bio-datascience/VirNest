@@ -53,6 +53,7 @@ import json
 from rich.console import Console
 from rich.panel import Panel
 from rich.rule import Rule
+from rich.text import Text
 import pandas as pd
 from Bio import Phylo
 
@@ -93,7 +94,6 @@ from . import VirNest
 from .annotation import (
     load_reference_taxonomy,
     annotate_votu_df,
-    majority_vote_taxonomy,
     aggregate_votu_abundance,
 )
 
@@ -738,9 +738,11 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
     config = get_global_config()
     VC_DF_DIR = config.output_paths.VC_DF_DIR
     VC_TREE_DIR = config.output_paths.VC_TREE_DIR
-    
+    ABUNDANCE_DIR = config.output_paths.ABUNDANCE_DIR
+
     VC_DF_DIR.mkdir(parents=True, exist_ok=True)
     VC_TREE_DIR.mkdir(parents=True, exist_ok=True)  # Always create virus_tree directory
+    ABUNDANCE_DIR.mkdir(parents=True, exist_ok=True)
     
     # Get distance files
     distance_path_obj = Path(distance_path)
@@ -799,18 +801,15 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
             )
             df_votu_annot = annotate_votu_df(df_votu, tax_df)
 
-            # --- annotated hierarchy (query + RefSeq with full taxonomy) ---
+            # --- annotated hierarchy: one table, full vOTU hierarchy for every contig.
+            # Query contigs keep NaN taxonomy; RefSeq contigs carry their taxonomy.
+            # Since both share the same lev0..lev_root cluster IDs, a query contig's
+            # taxonomy can be read off directly from any RefSeq row sharing its cluster
+            # at a given level — no automatic assignment is made here.
             save_df_annot = ensure_parent_dir(
                 VC_DF_DIR / f"vOTU_DF_treshold_{thresh}.annotated.csv.gz"
             )
             df_votu_annot.to_csv(save_df_annot, index=False, compression="gzip")
-
-            # --- taxonomy-annotated hierarchy (query only, majority-vote taxonomy) ---
-            df_votu_tax = majority_vote_taxonomy(df_votu_annot)
-            save_df_tax = ensure_parent_dir(
-                VC_DF_DIR / f"vOTU_DF_treshold_{thresh}.taxonomy_annotated.csv.gz"
-            )
-            df_votu_tax.to_csv(save_df_tax, index=False, compression="gzip")
 
         # --- vOTU abundance (only when an abundance matrix was explicitly provided) ---
         abund_path = config.input_paths.ABUNDANCE_MATRIX_RAW
@@ -819,7 +818,7 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
                 abund_results = aggregate_votu_abundance(df_votu, abund_path)
                 for level, abund_df in abund_results.items():
                     save_abund = ensure_parent_dir(
-                        VC_DF_DIR / f"vOTU_abundance_{level}_treshold_{thresh}.csv.gz"
+                        ABUNDANCE_DIR / f"vOTU_abundance_{level}_treshold_{thresh}.csv.gz"
                     )
                     abund_df.to_csv(save_abund, compression="gzip")
             except Exception as exc:
@@ -1108,10 +1107,12 @@ def run_virnest(
             from .annotation import (
                 load_reference_taxonomy,
                 annotate_votu_df,
-                majority_vote_taxonomy,
                 aggregate_votu_abundance,
             )
             import pandas as pd
+
+            abundance_dir = config.output_paths.ABUNDANCE_DIR
+            abundance_dir.mkdir(parents=True, exist_ok=True)
 
             if _dir_done(votu_dir, "vOTU_annotated_*.csv"):
                 _skip("STEP 5: Annotation + Abundance")
@@ -1119,7 +1120,7 @@ def run_virnest(
                 progress_tracker.log_step_start(
                     5,
                     "Annotation + Abundance",
-                    "Majority-vote taxonomy and per-vOTU abundance aggregation",
+                    "Reference annotation and per-vOTU abundance aggregation",
                 )
                 ref_tax_path = config.intermediate_paths.REFERENCE_TAXONOMY
                 if not ref_tax_path.exists():
@@ -1131,13 +1132,12 @@ def run_virnest(
                         votu_df = pd.read_csv(votu_file, index_col=0, compression="gzip")
 
                         annotated = annotate_votu_df(votu_df, ref_taxonomy)
-                        voted = majority_vote_taxonomy(annotated)
-                        voted.to_csv(votu_dir / f"vOTU_annotated_treshold_{thr}.csv", index=False)
+                        annotated.to_csv(votu_dir / f"vOTU_annotated_treshold_{thr}.csv", index=False)
 
                         for level, abd_df in aggregate_votu_abundance(
                             votu_df, config.input_paths.ABUNDANCE_MATRIX_RAW
                         ).items():
-                            abd_df.to_csv(votu_dir / f"vOTU_abundance_treshold_{thr}_{level}.csv")
+                            abd_df.to_csv(abundance_dir / f"vOTU_abundance_treshold_{thr}_{level}.csv")
 
                 progress_tracker.log_step_complete("Annotation + Abundance")
 

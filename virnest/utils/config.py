@@ -160,6 +160,7 @@ class OutputPaths:
         
         self.VC_DF_DIR = self.VIRNEST_OUTPUT_DIR / "vOTU" / "hierarchy"
         self.VC_TREE_DIR = self.VIRNEST_OUTPUT_DIR / "vOTU" / "virus_tree"
+        self.ABUNDANCE_DIR = self.VIRNEST_OUTPUT_DIR / "abundance"
         self.TEMP_DIR = self.VIRNEST_OUTPUT_DIR / "temp"
         self.BIOM_DIR = self.TEMP_DIR / "biom"
     
@@ -177,7 +178,8 @@ class OutputPaths:
         """Create all output subdirectories required for the pipeline."""
         # Always create these directories (including VC_TREE_DIR for all methods)
         base_directories = [
-            self.VIRNEST_OUTPUT_DIR, self.PCS_DF_DIR, self.VC_DF_DIR, self.VC_TREE_DIR, self.TEMP_DIR
+            self.VIRNEST_OUTPUT_DIR, self.PCS_DF_DIR, self.VC_DF_DIR, self.VC_TREE_DIR,
+            self.ABUNDANCE_DIR, self.TEMP_DIR
         ]
         
         # Only create phylogenetic tree directories for UniFrac

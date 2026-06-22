@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.scripts]
-virnest = "Virnest.cli:app"
+virnest = "virnest.cli:app"
 
 [tool.setuptools.packages.find]
-include = ["Virnest*"]
+include = ["virnest*"]
