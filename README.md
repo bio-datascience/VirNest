@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
   <img src="https://img.shields.io/badge/python-%3E%3D3.10-brightgreen" alt="Python ≥3.10"/>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey" alt="Platform"/>
-  <a href="https://zenodo.org/badge/latestdoi/TODO"><img src="https://zenodo.org/badge/TODO.svg" alt="Zenodo data"/></a>
+  <a href="https://doi.org/10.5281/zenodo.20717679"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20717679.svg" alt="Zenodo data"/></a>
 </p>
 
 > **Hierarchical virus clustering for metagenomic data** — VirNest estimates Virus Clusters (vOTUs) and their taxonomic hierarchy from viral contigs using protein-similarity networks, UniFrac distances, and nested Stochastic Block Models (nSBM).
@@ -182,7 +182,7 @@ All analyses from the paper can be reproduced using the Colab notebooks in [`not
 
 All input data and processed outputs are deposited at Zenodo:
 
-> **Zenodo record: [TODO — link after upload]**
+> **Zenodo record: [10.5281/zenodo.20717679](https://doi.org/10.5281/zenodo.20717679)**
 
 Expected Drive layout for the Colab notebooks:
 ```
