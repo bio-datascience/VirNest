@@ -1,36 +1,55 @@
 # Configuration file for the Sphinx documentation builder.
-# Place this at docs/conf.py
 
-import os
 import sys
-# Ensure Sphinx can import your package from the project root
-sys.path.insert(0, os.path.abspath('..'))
+from pathlib import Path
+
+# Make the package importable from the repository root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # -- Project information -----------------------------------------------------
-project = 'Virnest'
-author = 'Daniele Pugno'
-release = '0.1.0'  # Full version, e.g. '1.2.3'
+project = "VirNest"
+author = "Daniele Pugno"
+try:
+    from importlib.metadata import version as _version
+    release = _version("virnest")
+except Exception:  # docs built without the package installed
+    import re as _re
+    release = _re.search(r'^version = "([^"]+)"', open("../pyproject.toml").read(), _re.M).group(1)
 
 # -- General configuration ---------------------------------------------------
-# Sphinx extensions to use
 extensions = [
-    'sphinx.ext.autodoc',    # Pull in docstrings
-    'sphinx.ext.napoleon',   # Support Google/NumPy style docstrings
-    'sphinx.ext.viewcode',   # Add links to source code
+    "sphinx.ext.autodoc",
+    "sphinx.ext.autosummary",
+    "sphinx.ext.napoleon",
+    "sphinx.ext.viewcode",
+    "myst_parser",
+    "sphinx_copybutton",
 ]
 
-# Paths that contain templates, relative to this directory
-templates_path = ['_templates']
-
-# Patterns to exclude when looking for source files
-exclude_patterns = []
+# Heavy or conda-only dependencies are mocked so the API pages build without
+# the full VirNest environment (e.g. on Read the Docs).
+autodoc_mock_imports = [
+    "graph_tool", "unifrac", "biom", "skbio", "toytree", "toyplot", "Bio",
+    "networkx", "seaborn", "matplotlib", "sklearn", "scipy", "numpy", "pandas",
+    "rich", "typer", "requests",
+]
+add_module_names = False
+exclude_patterns = ["_build"]
 
 # -- Options for HTML output -------------------------------------------------
-# Choose a theme (requires sphinx-rtd-theme to be installed)
-html_theme = 'sphinx_rtd_theme'
+html_theme = "furo"
+html_static_path = ["_static"]
+html_logo = "_static/img/virnest_logo.png"
 
-# Paths that contain custom static files (such as style sheets)
-html_static_path = ['_static']
 
-# If true, `:func:` etc. will be cross-referenced by module name
-add_module_names = False
+def _plain_field_separators(app, doctree, docname):
+    """Write "name: description" instead of "name – description" in parameter lists."""
+    from docutils import nodes
+    for field_list in doctree.findall(nodes.field_list):
+        for text in list(field_list.findall(nodes.Text)):
+            if text.astext() in (" -- ", " – ", " \u2013 "):
+                text.parent.replace(text, nodes.Text(": "))
+
+
+def setup(app):
+    app.connect("doctree-resolved", _plain_field_separators)

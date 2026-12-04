@@ -1,0 +1,5 @@
+include LICENSE README.md environment.yml environment-osx-64.yml
+recursive-include tests *.py *.csv.gz *.tab.gz
+recursive-include docs *.rst *.py *.txt *.png
+prune tests/__pycache__
+global-exclude *.pyc

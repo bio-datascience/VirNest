@@ -236,7 +236,7 @@ def run_mmseqs2() -> Path:
                 _resolve_tool("mmseqs"), "easy-search",
                 str(protein_file), str(protein_file),
                 str(mmseqs2_output),
-                "/tmp",
+                str(mmseqs2_output.parent / "mmseqs_tmp"),
                 "--split-memory-limit", "10G",
             ],
             check=True,

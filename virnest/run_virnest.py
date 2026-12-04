@@ -50,10 +50,11 @@ from __future__ import annotations
 from datetime import datetime
 from io import StringIO
 import json
+from virnest import __version__
 from rich.console import Console
 from rich.panel import Panel
-from rich.rule import Rule
 from rich.text import Text
+from rich.rule import Rule
 import pandas as pd
 from Bio import Phylo
 
@@ -69,7 +70,9 @@ from .utils.config import (
     get_global_config,
     set_output_dir,
 )
+from .utils.virnest_shared_utils import sorted_listdir
 from .utils.virnest_shared_utils import (
+    default_votu_thresholds,
     get_distance_name,
     show_welcome_banner,
     get_matrix_type_description,
@@ -94,6 +97,7 @@ from . import VirNest
 from .annotation import (
     load_reference_taxonomy,
     annotate_votu_df,
+    majority_vote_taxonomy,
     aggregate_votu_abundance,
 )
 
@@ -259,6 +263,15 @@ class VirNestLogger:
             padding=(1, 2)
         ))
     
+    def warning(self, message: str, title: str = "WARNING"):
+        """Log warnings with a yellow panel; the pipeline continues."""
+        self.console.print(Panel(
+            Text(message, style="bold white"),
+            title=f"[bold yellow]{title}[/bold yellow]",
+            border_style="yellow",
+            padding=(1, 2)
+        ))
+
     def error(self, message: str, title: str = "ERROR"):
         """Log error messages with a red panel and exit."""
         self.console.print(Panel(
@@ -299,7 +312,7 @@ def save_run_parameters(config: VirNestConfig, command: str = None):
     # Create log entry
     log_entry = {
         "timestamp": datetime.now().isoformat(),
-        "virnest_version": "1.0.0",
+        "virnest_version": __version__,
         "command": command,
         "parameters": {
             "algorithm": {
@@ -346,6 +359,25 @@ def save_run_parameters(config: VirNestConfig, command: str = None):
 
     return str(log_file)
 
+def read_protein_mapping(path: str) -> pd.DataFrame:
+    """Protein-to-contig mapping with columns protein_id and contig_id: comma- or tab-separated,
+    optionally gzipped. Warns about duplicated protein_id rows."""
+    import gzip
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "rt") as handle:
+        header = handle.readline()
+    sep = "\t" if header.count("\t") > header.count(",") else ","
+    df = pd.read_csv(path, sep=sep)
+    missing = [c for c in ("protein_id", "contig_id") if c not in df.columns]
+    if missing:
+        raise ValueError(f"protein mapping {path}: missing column(s) {', '.join(missing)} "
+                         f"(found: {', '.join(map(str, df.columns))})")
+    dup = int(df["protein_id"].duplicated().sum())
+    if dup:
+        console.print(f"[yellow]Note:[/yellow] {dup} duplicated protein_id rows in {Path(path).name}.")
+    return df
+
+
 def compute_protein_clusters(protein_network: str, multigraph: bool, e_value: float, 
                                     bit_score: int, protein_network_threshold: int, min_component_size: int,
                                     random_seed: int, distance_type: str) -> Tuple[str, str]:
@@ -388,16 +420,16 @@ def compute_protein_clusters(protein_network: str, multigraph: bool, e_value: fl
     
     # File loading and processing
     protein_file = Path(protein_network)
-    suffix = protein_file.suffix.lower()
-    
-    if suffix in ['.m8', '.tab', '.tsv']:
-        sep, comp = '\t', None
-    elif str(protein_file).endswith(('.tsv.gz', '.tab.gz', '.m8.gz')):
-        sep, comp = '\t', 'gzip'
-    elif suffix == '.csv':
-        sep, comp = ',', None
+    name = protein_file.name.lower()
+    comp = 'gzip' if name.endswith('.gz') else None
+    base = name[:-3] if comp else name
+    if base.endswith(('.m8', '.tab', '.tsv', '.txt')):
+        sep = '\t'
+    elif base.endswith('.csv'):
+        sep = ','
     else:
-        raise ValueError(f"Unsupported file extension: {suffix}")
+        raise ValueError(f"Unsupported protein-network file {protein_file.name!r}: expected "
+                         ".m8, .tab, .tsv, .txt (tab-separated) or .csv, optionally gzipped")
     
     # Load and process data
     pro_pro_net = pd.read_csv(protein_file, sep=sep, compression=comp, header=None)
@@ -421,6 +453,17 @@ def compute_protein_clusters(protein_network: str, multigraph: bool, e_value: fl
         protein_filtered, treshold=min_component_size, min_prot_per_component=min_component_size
     )
     network_constructor.create_Protein_network()
+    _comps = network_constructor.ALL_networks
+    _kept = sum(len(c) for c in _comps["greater_1000"])
+    _dropped = sum(len(c) for c in _comps["lower_1000"])
+    if not _comps["greater_1000"]:
+        raise ValueError(f"no protein-network component has at least {min_component_size} proteins "
+                         f"({_dropped} proteins in total): nothing to cluster. Use more contigs, or a smaller "
+                         f"minimum component size (run-network --min-protein-component-size).")
+    if _dropped:
+        console.print(f"[yellow]Note:[/yellow] {_dropped} of {_kept + _dropped} proteins are in protein-network "
+                      f"components with fewer than {min_component_size} proteins and are not clustered "
+                      f"({len(_comps['greater_1000'])} components kept).")
     
     # Clustering
     analyzer = VirNest.Network_clustering(
@@ -502,10 +545,7 @@ def compute_presence_absence(protein_mapping: str, multigraph: bool, pc_path: st
     use_count = should_use_count_matrix(distance_type)
     
     # Load protein mapping
-    if ".gz" in protein_mapping:
-        df_proteins = pd.read_csv(protein_mapping, compression="gzip")
-    else:
-        df_proteins = pd.read_csv(protein_mapping)
+    df_proteins = read_protein_mapping(protein_mapping)
     
     pc_path_obj = Path(pc_path)
     PA_DIR.mkdir(parents=True, exist_ok=True)
@@ -513,7 +553,7 @@ def compute_presence_absence(protein_mapping: str, multigraph: bool, pc_path: st
     if multigraph:
         if distance_type.startswith("unifrac"):
             # UniFrac: Process multiple hierarchy files (original method)
-            hierarchy_files = [f for f in os.listdir(pc_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
+            hierarchy_files = [f for f in sorted_listdir(pc_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
             
             for df_n in hierarchy_files:
                 name = f"DF_Presence_Absence_MG_{df_n}"
@@ -528,7 +568,7 @@ def compute_presence_absence(protein_mapping: str, multigraph: bool, pc_path: st
                 vir_obj.save_PA_MG(Pathway=PA_DIR, name=name)
         else:
             # Jaccard/Cosine: Process component-wise files (same as UniFrac)
-            hierarchy_files = [f for f in os.listdir(pc_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
+            hierarchy_files = [f for f in sorted_listdir(pc_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
             
             for df_n in hierarchy_files:
                 name = f"DF_Presence_Absence_MG_{df_n}"
@@ -549,12 +589,15 @@ def compute_presence_absence(protein_mapping: str, multigraph: bool, pc_path: st
             levPA_T = tree_df.columns[-1]
         else:
             # Jaccard/Cosine: Process component-wise files (same as UniFrac)
-            hierarchy_files = [f for f in os.listdir(pc_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
+            hierarchy_files = [f for f in sorted_listdir(pc_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
             if hierarchy_files:
                 # Combine all component files for single-tree mode
+                # Protein-cluster labels restart in every component (0, 1, ...); prefix them with
+                # the component index so that clusters of different components stay distinct.
                 combined_dfs = []
-                for file_name in hierarchy_files:
+                for k, file_name in enumerate(hierarchy_files):
                     df = pd.read_csv(pc_path_obj / file_name, index_col=0)
+                    df = df.apply(lambda col: col.map(lambda v: v if pd.isna(v) else f"c{k}_{v}"))
                     combined_dfs.append(df)
                 
                 if combined_dfs:
@@ -578,6 +621,7 @@ def compute_presence_absence(protein_mapping: str, multigraph: bool, pc_path: st
             )
             vir_obj.save_PA(Pathway=PA_DIR, name=name)
     
+    _report_contigs_without_clusters(PA_DIR, df_proteins)
     return str(PA_DIR)
 
 
@@ -608,10 +652,7 @@ def compute_distance(protein_mapping: str, multigraph: bool, pa_path: str,
     step_start_time = time.time()
     
     # Load protein mapping
-    if ".gz" in protein_mapping:
-        df_proteins = pd.read_csv(protein_mapping, compression="gzip")
-    else:
-        df_proteins = pd.read_csv(protein_mapping)
+    df_proteins = read_protein_mapping(protein_mapping)
     
     # Get the correct output directory using config
     config = get_global_config()
@@ -630,10 +671,12 @@ def compute_distance(protein_mapping: str, multigraph: bool, pa_path: str,
     
     # Process PA matrices
     pa_path_obj = Path(pa_path)
-    pa_files = [f for f in os.listdir(pa_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
+    pa_files = [f for f in sorted_listdir(pa_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
     
     processed_files = 0
     total_files = len(pa_files)
+    fallback_files: List[str] = []   # UniFrac matrices too small for UniFrac (computed as Jaccard/cosine)
+    failed_files: List[str] = []     # matrices whose distance computation raised an error
     
     for df_name in pa_files:
         df_path = pa_path_obj / df_name
@@ -664,7 +707,8 @@ def compute_distance(protein_mapping: str, multigraph: bool, pa_path: str,
                 Path(output_file).parent.mkdir(parents=True, exist_ok=True)
                 output_file = ensure_parent_dir(output_file)
                 distance_matrix.to_csv(output_file, compression="gzip")
-                
+                fallback_files.append(df_name)
+
                 processed_files += 1
                 continue
         else:
@@ -708,15 +752,64 @@ def compute_distance(protein_mapping: str, multigraph: bool, pa_path: str,
                 
         except Exception as e:
             print(f"Warning: could not compute distances for {df_name!r}: {e}")
-            import traceback
+            failed_files.append(f"{df_name}: {type(e).__name__}: {e}")
             continue
-        
+
         processed_files += 1
-    
+
+    _report_distance_step(output_dir, distance_type, total_files, fallback_files, failed_files)
     return str(output_dir)
 
 
-def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, distance_type: str):
+def _report_contigs_without_clusters(pa_dir: Path, df_proteins: pd.DataFrame) -> None:
+    """List contigs of the protein mapping that are in no presence/absence matrix (none of their proteins
+    is in a protein cluster, e.g. all in components below the minimum size); they cannot be in a vOTU."""
+    in_matrices = set()
+    for f in sorted_listdir(pa_dir):
+        if f.endswith((".csv", ".gz")):
+            in_matrices.update(map(str, pd.read_csv(Path(pa_dir) / f, index_col=0, nrows=0).columns))
+    contigs = set(map(str, df_proteins["contig_id"].unique()))
+    missing = sorted(contigs - in_matrices)
+    path = Path(pa_dir) / "contigs_without_protein_clusters.txt"
+    path.write_text("".join(f"{c}\n" for c in missing))
+    if missing:
+        console.print(f"[yellow]Note:[/yellow] {len(missing)} of {len(contigs)} contigs have no protein in a protein "
+                      f"cluster and cannot be assigned to a vOTU; listed in {path.name}.")
+
+
+def _report_unassigned(distance_dfs, df_votu: pd.DataFrame, out_dir: Path, thresh: float) -> None:
+    """List the contigs of the distance matrices that are in no vOTU (no distance below the threshold,
+    or a gene-sharing component removed by --min-votu-size)."""
+    in_matrices = set()
+    for d in distance_dfs:
+        in_matrices.update(map(str, d.index))
+    missing = sorted(in_matrices - set(map(str, df_votu.index)))
+    path = out_dir / f"unassigned_contigs_treshold_{thresh}.txt"
+    path.write_text("".join(f"{c}\n" for c in missing))
+    if missing:
+        console.print(f"[yellow]Note:[/yellow] {len(missing)} of {len(in_matrices)} contigs are in no vOTU at "
+                      f"threshold {thresh} (no gene-sharing edge); listed in {path.name}.")
+
+
+def _report_distance_step(output_dir: Path, distance_type: str, total: int,
+                          fallback_files: List[str], failed_files: List[str]) -> None:
+    """Print and save what the distance step did not compute as requested."""
+    report = {"distance_type": distance_type, "matrices": total,
+              "fallback_to_jaccard_or_cosine": fallback_files, "failed": failed_files}
+    with open(Path(output_dir) / "distance_report.json", "w") as handle:
+        json.dump(report, handle, indent=1)
+    if fallback_files:
+        console.print(f"[yellow]Note:[/yellow] {len(fallback_files)} of {total} presence/absence matrices have fewer "
+                      f"than 3 rows or columns; their distances were computed as "
+                      f"{'Jaccard' if distance_type == 'unifrac_unweighted' else 'cosine'} instead of UniFrac "
+                      f"(file names keep the Unifrac_ prefix). See distance_report.json.")
+    if failed_files:
+        console.print(f"[bold yellow]Warning:[/bold yellow] distances could not be computed for {len(failed_files)} of "
+                      f"{total} matrices; their contigs are missing from the vOTU step. See distance_report.json.")
+
+
+def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, distance_type: str,
+                 random_seed: Optional[int] = None):
     """
     Create viral operational taxonomic units (vOTUs) from distance matrices.
     
@@ -728,6 +821,7 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
         multigraph (bool): Whether using multigraph clustering mode
         distance_path (str): Path to distance matrices directory
         distance_type (str): Distance metric used for clustering
+        random_seed (int, optional): Seed of the vOTU nSBM fits; defaults to the run's ``--seed`` (42)
         
     Note:
         Creates both hierarchy DataFrames and phylogenetic trees for vOTUs.
@@ -736,17 +830,16 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
 
     # Get current config directories
     config = get_global_config()
+    seed = random_seed if random_seed is not None else getattr(config.params, "seed_", 42)
     VC_DF_DIR = config.output_paths.VC_DF_DIR
     VC_TREE_DIR = config.output_paths.VC_TREE_DIR
-    ABUNDANCE_DIR = config.output_paths.ABUNDANCE_DIR
-
+    
     VC_DF_DIR.mkdir(parents=True, exist_ok=True)
     VC_TREE_DIR.mkdir(parents=True, exist_ok=True)  # Always create virus_tree directory
-    ABUNDANCE_DIR.mkdir(parents=True, exist_ok=True)
     
     # Get distance files
     distance_path_obj = Path(distance_path)
-    distance_files = [f for f in os.listdir(distance_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
+    distance_files = [f for f in sorted_listdir(distance_path_obj) if f.endswith('.csv') or f.endswith('.gz')]
     distance_files = [f for f in distance_files if f != ".ipynb_checkpoints"]
     
     # Collect all valid distance dataframes
@@ -769,7 +862,7 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
     for i, thresh in enumerate(thresholds):
         # Log which threshold is being processed if multiple thresholds
         if len(thresholds) > 1:
-            console.print(f"[bold yellow] ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢[/bold yellow] Processing vOTU threshold {i+1}/{len(thresholds)}: [cyan]{thresh}[/cyan]")
+            console.print(f"[bold yellow]->[/bold yellow] Processing vOTU threshold {i+1}/{len(thresholds)}: [cyan]{thresh}[/cyan]")
         
         save_df = VC_DF_DIR / f"vOTU_DF_treshold_{thresh}.csv.gz"
         
@@ -780,19 +873,22 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
             vir_obj = VirNest.Construct_VC(
                 Unifrac_distance=valid_dfs, save=True,
                 threshold_values=thresholds, threshold=thresh, min_votu_size=config.params.min_votu_size,
-                unweighted_vOTU=not config.params.weighted_vOTU, weighted_tree=config.params.weighted_tree
+                unweighted_vOTU=not config.params.weighted_vOTU, weighted_tree=config.params.weighted_tree,
+                seed_=seed
             )
             vir_obj.get_VC_MG(path_saveT=save_tree, path_saveDF=save_df, multigraph=multigraph)
         else:
             vir_obj = VirNest.Construct_VC(
                 Unifrac_distance=df, save=True,
                 threshold_values=[], threshold=thresh, min_votu_size=config.params.min_votu_size,
-                unweighted_vOTU=not config.params.weighted_vOTU, weighted_tree=config.params.weighted_tree
+                unweighted_vOTU=not config.params.weighted_vOTU, weighted_tree=config.params.weighted_tree,
+                seed_=seed
             )
             vir_obj.get_VC(path_saveT=save_tree, path_saveDF=save_df)
             
         # Always load the plain hierarchy for downstream steps
         df_votu = pd.read_csv(save_df, index_col=0, compression="gzip")
+        _report_unassigned(valid_dfs, df_votu, VC_DF_DIR, thresh)
 
         if config.params.use_reference:
             tax_df = load_reference_taxonomy(
@@ -801,24 +897,27 @@ def compute_votu(thresholds: List[float], multigraph: bool, distance_path: str, 
             )
             df_votu_annot = annotate_votu_df(df_votu, tax_df)
 
-            # --- annotated hierarchy: one table, full vOTU hierarchy for every contig.
-            # Query contigs keep NaN taxonomy; RefSeq contigs carry their taxonomy.
-            # Since both share the same lev0..lev_root cluster IDs, a query contig's
-            # taxonomy can be read off directly from any RefSeq row sharing its cluster
-            # at a given level — no automatic assignment is made here.
+            # --- annotated hierarchy (query + RefSeq with full taxonomy) ---
             save_df_annot = ensure_parent_dir(
                 VC_DF_DIR / f"vOTU_DF_treshold_{thresh}.annotated.csv.gz"
             )
             df_votu_annot.to_csv(save_df_annot, index=False, compression="gzip")
 
+            # --- taxonomy-annotated hierarchy (query only, majority-vote taxonomy) ---
+            df_votu_tax = majority_vote_taxonomy(df_votu_annot)
+            save_df_tax = ensure_parent_dir(
+                VC_DF_DIR / f"vOTU_DF_treshold_{thresh}.taxonomy_annotated.csv.gz"
+            )
+            df_votu_tax.to_csv(save_df_tax, index=False, compression="gzip")
+
         # --- vOTU abundance (only when an abundance matrix was explicitly provided) ---
         abund_path = config.input_paths.ABUNDANCE_MATRIX_RAW
-        if abund_path.exists():
+        if abund_path is not None and abund_path.exists():
             try:
                 abund_results = aggregate_votu_abundance(df_votu, abund_path)
                 for level, abund_df in abund_results.items():
                     save_abund = ensure_parent_dir(
-                        ABUNDANCE_DIR / f"vOTU_abundance_{level}_treshold_{thresh}.csv.gz"
+                        VC_DF_DIR / f"vOTU_abundance_{level}_treshold_{thresh}.csv.gz"
                     )
                     abund_df.to_csv(save_abund, compression="gzip")
             except Exception as exc:
@@ -887,7 +986,7 @@ def run_virnest(
         Prefix for reference entries.
     """
 
-    threshold_values = threshold_values or [0.8]
+    threshold_values = threshold_values or default_votu_thresholds(multigraph)
     min_protein_thresholds = min_protein_thresholds or [2]
 
     # -----------------------------
@@ -1107,12 +1206,10 @@ def run_virnest(
             from .annotation import (
                 load_reference_taxonomy,
                 annotate_votu_df,
+                majority_vote_taxonomy,
                 aggregate_votu_abundance,
             )
             import pandas as pd
-
-            abundance_dir = config.output_paths.ABUNDANCE_DIR
-            abundance_dir.mkdir(parents=True, exist_ok=True)
 
             if _dir_done(votu_dir, "vOTU_annotated_*.csv"):
                 _skip("STEP 5: Annotation + Abundance")
@@ -1120,11 +1217,12 @@ def run_virnest(
                 progress_tracker.log_step_start(
                     5,
                     "Annotation + Abundance",
-                    "Reference annotation and per-vOTU abundance aggregation",
+                    "Majority-vote taxonomy and per-vOTU abundance aggregation",
                 )
                 ref_tax_path = config.intermediate_paths.REFERENCE_TAXONOMY
                 if not ref_tax_path.exists():
-                    logger.warning(f"Reference taxonomy not found at {ref_tax_path} — skipping annotation")
+                    if config.params.use_reference:
+                        logger.warning(f"Reference taxonomy not found at {ref_tax_path} — skipping annotation")
                 else:
                     ref_taxonomy = load_reference_taxonomy(str(ref_tax_path))
                     for votu_file in sorted(votu_dir.glob("vOTU_DF_treshold_*.csv.gz")):
@@ -1132,12 +1230,13 @@ def run_virnest(
                         votu_df = pd.read_csv(votu_file, index_col=0, compression="gzip")
 
                         annotated = annotate_votu_df(votu_df, ref_taxonomy)
-                        annotated.to_csv(votu_dir / f"vOTU_annotated_treshold_{thr}.csv", index=False)
+                        voted = majority_vote_taxonomy(annotated)
+                        voted.to_csv(votu_dir / f"vOTU_annotated_treshold_{thr}.csv", index=False)
 
                         for level, abd_df in aggregate_votu_abundance(
                             votu_df, config.input_paths.ABUNDANCE_MATRIX_RAW
                         ).items():
-                            abd_df.to_csv(abundance_dir / f"vOTU_abundance_treshold_{thr}_{level}.csv")
+                            abd_df.to_csv(votu_dir / f"vOTU_abundance_treshold_{thr}_{level}.csv")
 
                 progress_tracker.log_step_complete("Annotation + Abundance")
 
@@ -1222,7 +1321,7 @@ def run_virnest_custom(
     
     # Set defaults
     if threshold_values is None:
-        threshold_values = [0.8]
+        threshold_values = default_votu_thresholds(multigraph)
     if min_protein_thresholds is None:
         min_protein_thresholds = [2]
     
@@ -1302,7 +1401,7 @@ def run_virnest_custom(
             task = progress.add_task("Running protein clustering...")
             pc_df_dir, pc_tree_dir = compute_protein_clusters(
                 str(protein_similarity_file), multigraph, e_value, bit_score,
-                protein_threshold, min_protein_component_size, 42, distance_type
+                protein_threshold, min_protein_component_size, random_seed, distance_type
             )
         
         progress_tracker.log_step_complete("Protein Clustering")
@@ -1316,7 +1415,7 @@ def run_virnest_custom(
             task = progress.add_task(f"Computing {get_matrix_type_description(distance_type).lower()}...")
             pa_dir = compute_presence_absence(
                 str(protein_mapping_file), multigraph, pc_df_dir, protein_threshold,
-                distance_type, [protein_threshold]
+                distance_type, min_protein_thresholds
             )
         
         progress_tracker.log_step_complete(matrix_step_name)
@@ -1425,8 +1524,8 @@ if __name__ == "__main__":
                        help='Cluster size filter for single-tree mode (default: [2])')
     
     # Viral clustering  
-    parser.add_argument('--votu-thresholds', '-vt', type=float, nargs='+', default=[0.8],
-                       help='vOTU distance thresholds (default: [0.8])')
+    parser.add_argument('--votu-thresholds', '-vt', type=float, nargs='+', default=None,
+                       help='vOTU distance thresholds (default: 0.1 with multigraph, 0.8 without)')
     parser.add_argument('--min-votu-size', type=int, default=0,
                        help='Minimum vOTU size (default: 0)')
     parser.add_argument('--weighted-votu', action='store_true', default=False,

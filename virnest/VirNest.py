@@ -40,6 +40,7 @@ import time
 import copy
 from collections import Counter, defaultdict
 from typing import Tuple, List
+from virnest.utils.virnest_shared_utils import sorted_listdir
 from io import StringIO
 
 # Scientific computing
@@ -48,8 +49,6 @@ import pandas as pd
 import scipy
 from scipy import stats
 from scipy.spatial.distance import pdist, squareform
-from sklearn import metrics
-from sklearn.metrics import adjusted_rand_score
 
 # Network analysis
 import networkx as nx
@@ -69,10 +68,6 @@ from Bio.Phylo import Consensus
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-import seaborn as sb
-import toytree as tt
-import toyplot
-import toyplot.svg
 
 # +
 
@@ -136,7 +131,9 @@ class Construct_Network:
             virus.append(v1)
             virus.append(v2)
 
-        for vir in set(virus):
+        # Sorted so the node order (and graph-tool's vertex numbering) does not
+        # depend on Python's per-process string hashing.
+        for vir in sorted(set(virus)):
             G_virus_network.add_node(vir)
 
         return(G_virus_network)
@@ -209,6 +206,11 @@ class Construct_Network:
         :rtype: pandas.DataFrame
         """
         start = time.time()
+
+        # Sort the hits so the network does not depend on MMseqs2's output order,
+        # which varies between multithreaded runs.
+        DF = DF.sort_values(["Query accession", "Target accession", "Bit score"],
+                            kind="mergesort").reset_index(drop=True)
 
         name = []
         value = []
@@ -507,12 +509,12 @@ class Network_clustering:
 
         for i in out:
 
-            G_network = Net_nx.subgraph(i)
+            G_network = self.ordered_subgraph(Net_nx, i)
             #store all the nodes in the network:
             Net_nx_node = G_network.nodes()
 
             nets_mock_protein = self.create_GT(G_network)
-            res_mock_proteins = self.nSBM_GT_res_hierarchy(nets_mock_protein, unweighted=unweighted)
+            res_mock_proteins = self.nSBM_GT_res_hierarchy(nets_mock_protein, unweighted=unweighted, seed_=self.seed_)
             if unweighted:
                 HIER = "hierarchy_unweighted"
             else:
@@ -532,12 +534,12 @@ class Network_clustering:
 
         for i in out:
 
-            G_network = Net_nx.subgraph(i)
+            G_network = self.ordered_subgraph(Net_nx, i)
             #store all the nodes in the network:
             Net_nx_node = G_network.nodes()
 
             nets_mock_protein = self.create_GT_MG(G_network)
-            res_mock_proteins = self.nSBM_GT_res_hierarchy(nets_mock_protein, unweighted=unweighted)
+            res_mock_proteins = self.nSBM_GT_res_hierarchy(nets_mock_protein, unweighted=unweighted, seed_=self.seed_)
             if unweighted:
                 HIER = "hierarchy_unweighted"
             else:
@@ -549,6 +551,24 @@ class Network_clustering:
         return(res)
     
     
+    @staticmethod
+    def ordered_subgraph(network, nodes):
+        """
+        Induced subgraph with its nodes and edges in sorted order.
+
+        networkx subgraph views iterate a small node set in hash order, which
+        changes between Python processes; graph-tool's vertex numbering and edge
+        order, and so the nSBM fit, would follow it.
+        """
+        view = network.subgraph(nodes)
+        ordered = network.__class__()
+        ordered.add_nodes_from(sorted(view.nodes(data=True), key=lambda n: n[0]))
+        ordered.add_edges_from(sorted(
+            ((min(u, v), max(u, v), d) for u, v, d in view.edges(data=True)),
+            key=lambda e: (e[0], e[1]),
+        ))
+        return ordered
+
     def create_GT(self, net_nx):
         
         encode_nodes = self.encode(net_nx)
@@ -995,10 +1015,7 @@ class Contruct_tree():
     def Construct_tree_consensus(self, hierarchy1, lev_conTree = "lev0", dir_t = "temporary_store/", name = "test_trees__weights.newick", weighted_tree = True):
     
     
-        try:
-            os.mkdir(dir_t)
-        except:
-            pass
+        # dir_t / name are kept for backward compatibility; the tree round trip now stays in memory.
         
         dict1 = {}
         hierarchy = hierarchy1.copy()
@@ -1021,8 +1038,10 @@ class Contruct_tree():
 
         tree1 = self.df2newick(hierarchy.reset_index(drop=True), levels=hierarchy.columns[::-1][1:])
         tree1 = Phylo.read(StringIO(tree1), "newick")
-        Phylo.write(tree1, dir_t+name, "newick")
-        combined_tree = TreeNode.read(dir_t+name, "newick")
+        _newick = StringIO()
+        Phylo.write(tree1, _newick, "newick")
+        _newick.seek(0)
+        combined_tree = TreeNode.read(_newick, "newick")
 
         if weighted_tree:
             # Convert weights dictionary keys to match tree node names (spaces to underscores)
@@ -1045,14 +1064,11 @@ class Contruct_tree():
         def to_str(x):
             return(str(x))
     
-        try:
-            os.mkdir(dir_t)
-        except:
-            pass
+        # dir_t / name are kept for backward compatibility; the tree round trip now stays in memory.
         
 
 
-        for df_n in os.listdir(store_path_dfs):
+        for df_n in sorted_listdir(store_path_dfs):
             Store_df = store_path_dfs / df_n
             df1 = pd.read_csv(Store_df, index_col = 0, compression = "gzip")
             
@@ -1063,8 +1079,10 @@ class Contruct_tree():
             
             tree1 = self.df2newick(df.reset_index(drop=True), levels=df.columns[::-1])
             tree1 = Phylo.read(StringIO(tree1), "newick")
-            Phylo.write(tree1, dir_t+name, "newick")
-            combined_tree = TreeNode.read(dir_t+name, "newick")
+            _newick = StringIO()
+            Phylo.write(tree1, _newick, "newick")
+            _newick.seek(0)
+            combined_tree = TreeNode.read(_newick, "newick")
             tree2 = self.set_ALL_equal_length_one(combined_tree)
             
             df_n1 = df_n.split(".")[0]
@@ -1112,6 +1130,7 @@ class Contruct_tree():
                      leaf_level="lev0", make_leaf_dict=False, lev_col = ''):
         
     
+        import toytree as tt  # optional dependency: pip install "virnest[viz]"
         data_gen = data.copy()
         newick = self.df2newick(data_gen.reset_index(drop=True), levels=tax_levels)
         tree = tt.tree(newick, tree_format=8)
@@ -1765,7 +1784,7 @@ class Abundance():
         
         res_aggregations = {}
         
-        for df_VC_name in os.listdir(Pathway):
+        for df_VC_name in sorted_listdir(Pathway):
             df_path = Pathway+df_VC_name
             df_VC=pd.read_csv(df_path, index_col=0)
             aggregation = self.aggregate(self.DF_VC_ab, df_VC, lev)
@@ -1795,8 +1814,9 @@ class Construct_VC(Construct_Network, Network_clustering, Contruct_tree):
     
     
     def __init__(self, Unifrac_distance, save = False, threshold_values = [], threshold = 0.5, 
-                 min_votu_size=0, unweighted_vOTU = False, weighted_tree = True, with_sparsity = False, sparsity_value = 0.99):
+                 min_votu_size=0, unweighted_vOTU = False, weighted_tree = True, with_sparsity = False, sparsity_value = 0.99, seed_ = 42):
         
+        self.seed_ = seed_
         self.Unifrac_distance = Unifrac_distance
         self.save = save
         self.threshold_values = threshold_values
@@ -1966,8 +1986,9 @@ class Sensitivity(Abundance, Network_clustering):
                                  pathway_2_1 = "data/IBD_data/contig_data/VCs_weights/test_parameters/hierarchy_df/",
                                  final_path_1 = "data/IBD_data/contig_data/VCs_weights/test_parameters/result_abundance/",
                                  minimum_number = 0,save = False,lev_agg="lev0",levPA = "lev0",
-                 final_path_2 = "data/IBD_data/contig_data/VCs_weights/test_parameters/result_unifrac/"):
+                 final_path_2 = "data/IBD_data/contig_data/VCs_weights/test_parameters/result_unifrac/", seed_ = 42):
         
+        self.seed_ = seed_
         self.DF_proteins2 = DF_proteins.set_index("protein_id")
         self.Prot_SC_tree_df1 = Prot_SC_tree_df1
         self.DF_proteins= DF_proteins

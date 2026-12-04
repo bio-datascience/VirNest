@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            env_file: environment.yml
+          - os: macos-13            # Intel macOS (osx-64)
+            env_file: environment-osx-64.yml
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: ${{ matrix.env_file }}
+          environment-name: virnest
+          cache-environment: true
+      - name: Install VirNest
+        run: pip install --no-deps .
+      - name: Versions
+        run: |
+          python -c "import sys, graph_tool, unifrac, numpy, scipy, skbio; print(sys.version.split()[0], graph_tool.__version__, unifrac.__version__, numpy.__version__, scipy.__version__, skbio.__version__)"
+          virnest version
+      - name: Unit and integration tests
+        env:
+          MPLBACKEND: Agg
+        run: pytest -q -m "not regression"
+      - name: CLI smoke test (run-network on the IBD subset)
+        env:
+          MPLBACKEND: Agg
+        run: |
+          virnest --help
+          virnest run-network tests/regression/data/ibd_subset/protein_network.tab.gz \
+            tests/regression/data/ibd_subset/protein_mapping.csv.gz out_smoke --no-multigraph
+          test -s out_smoke/vOTU/hierarchy/vOTU_DF_treshold_0.8.csv.gz
+      - name: Minimal example
+        if: hashFiles('examples/01_minimal/run.sh') != ''
+        env:
+          MPLBACKEND: Agg
+        run: bash examples/01_minimal/run.sh
+
+  build:
+    name: wheel and sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install build
+      - run: python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  docs:
+    name: documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r docs/requirements.txt
+      - run: sphinx-build -b html -W --keep-going docs docs/_build/html

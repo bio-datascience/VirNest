@@ -37,6 +37,8 @@ Example:
     >>> # UI functions have been moved to cli.py
 """
 
+import os
+import re
 from typing import List
 from rich.console import Console
 from rich.table import Table
@@ -46,6 +48,11 @@ from rich.console import Group
 from rich.table import Table
 
 console = Console()
+
+def default_votu_thresholds(multigraph: bool) -> List[float]:
+    """vOTU threshold used in the paper for each mode: 0.1 for VirNest-MG, 0.8 for VirNest."""
+    return [0.1] if multigraph else [0.8]
+
 
 def get_valid_distance_types() -> List[str]:
     """Return list of valid distance types."""
@@ -145,3 +152,14 @@ def show_welcome_banner():
     console.print(workflow_panel)
 
 
+
+
+def sorted_listdir(path) -> list:
+    """Directory entries in natural order (DF_2 before DF_10), independent of the filesystem.
+
+    os.listdir order differs between filesystems (e.g. APFS on macOS, ext4 on Linux); where the
+    pipeline combines several files, that order changes the result, so it is fixed here.
+    """
+    def key(name: str):
+        return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
+    return sorted(os.listdir(path), key=key)

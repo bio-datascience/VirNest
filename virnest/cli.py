@@ -51,7 +51,7 @@ import sys
 import time
 from pathlib import Path
 from io import StringIO
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from datetime import datetime
 from contextlib import redirect_stdout
 
@@ -89,15 +89,8 @@ from .utils.virnest_shared_utils import (
     show_welcome_banner,
 )
 
-from .run_virnest import (
-    compute_protein_clusters,
-    compute_presence_absence,
-    compute_distance,
-    compute_votu,
-)
-
-from .preprocessing.compute_protein_similarity import run_mmseqs2 as compute_protein_similarity_main
-from .preprocessing.generate_genome_matrix import main as generate_genome_matrix_main
+# The pipeline modules (graph-tool, unifrac) are imported inside the commands, so that
+# `virnest --help` and `virnest version` work without them.
 
 # Initialize Rich console
 console = Console(force_terminal=True, width=80)
@@ -350,14 +343,12 @@ def display_config_and_command(config, actual_command=None):
                     output_directory = args[i + 1]
         except:
             # Fallback to config defaults if parsing fails
-            from utils.config import MMSEQS2_OUTPUT, PA_MATRIX
-            input_network_path = str(MMSEQS2_OUTPUT)
-            input_mapping_path = str(PA_MATRIX)
+            input_network_path = str(config.intermediate_paths.MMSEQS2_OUTPUT)
+            input_mapping_path = str(config.intermediate_paths.PA_MATRIX)
     else:
         # Use config defaults when no command provided
-        from utils.config import MMSEQS2_OUTPUT, PA_MATRIX
-        input_network_path = str(MMSEQS2_OUTPUT)
-        input_mapping_path = str(PA_MATRIX)
+        input_network_path = str(config.intermediate_paths.MMSEQS2_OUTPUT)
+        input_mapping_path = str(config.intermediate_paths.PA_MATRIX)
     
     # Format I/O paths cleanly with proper colors
     # Check if paths are already styled (default values) or need styling (user-specified paths)
@@ -513,9 +504,10 @@ def version():
     Shows the current VirNest version, Python version, and documentation links.
     Useful for troubleshooting and verifying installation.
     """
-    console.print("[bold cyan]VirNest Pipeline[/bold cyan]")
+    from virnest import __version__
+    console.print(f"[bold cyan]VirNest[/bold cyan] {__version__}")
     console.print("Python version:", sys.version.split()[0])
-    console.print("For documentation visit: https://github.com/your-org/virnest")
+    console.print("For documentation visit: https://bio-datascience.github.io/VirNest")
 
 
 def validate_input_file(file_path: str, extensions: List[str]) -> Path:
@@ -572,30 +564,50 @@ def validate_input_file(file_path: str, extensions: List[str]) -> Path:
     
     return path
 
-@app.command(name="run-pipeline", help="Execute the complete VirNest pipeline")
+def _check_common(multigraph: bool, distance_type: str, votu_thresholds: Optional[List[float]],
+                  weighted_votu: bool, seed: int, min_votu_size: int) -> None:
+    """Reject invalid parameter combinations before anything is written."""
+    valid = get_valid_distance_types()
+    if distance_type not in valid:
+        raise typer.BadParameter(f"--distance-type must be one of {', '.join(valid)} (got {distance_type!r})")
+    if weighted_votu and multigraph:
+        raise typer.BadParameter("--weighted-votu is only available with --no-multigraph "
+                                 "(VirNest-MG builds an unweighted multigraph)")
+    for t in votu_thresholds or []:
+        if not 0 < t <= 1:
+            raise typer.BadParameter(f"--votu-thresholds must be in (0, 1] (got {t})")
+    if seed < 0:
+        raise typer.BadParameter(f"--seed must be >= 0 (got {seed})")
+    if min_votu_size < 0:
+        raise typer.BadParameter(f"--min-votu-size must be >= 0 (got {min_votu_size})")
+
+
+THRESHOLD_HELP = "vOTU distance threshold(s) t; default 0.1 with --multigraph (VirNest-MG), 0.8 with --no-multigraph (VirNest)"
+NO_EFFECT = "No effect; kept for compatibility."
+
+
+@app.command(name="run-pipeline", help="Run VirNest or VirNest-MG from contig sequences (Prodigal + MMseqs2 + clustering)")
 def run_complete_pipeline(
-    genome_file: str,
-    output: str,
-    abundance_matrix: str | None = None,
-    multigraph: bool = True,
-    distance_type: str = "unifrac_unweighted",
-    votu_thresholds: List[float] = [0.8],
-    min_protein_thresholds: List[int] = [2],
-    min_votu_size: int = 0,
-    weighted_votu: bool = False,
-    e_value: float = 1e-5,
-    bit_score: int = 50,
-    protein_network_threshold: int = 2,
-    seed: int = 42,
-    weighted_proteins: bool = True,
-    weighted_tree: bool = True,
-    use_reference: bool = False,
-    reference_prefix: str = "REFSEQ|",
+    genome_file: str = typer.Argument(..., help="Viral contigs, FASTA (.fa/.fasta/.fna, optionally .gz)"),
+    output: str = typer.Argument(..., help="Output directory"),
+    abundance_matrix: Optional[str] = typer.Option(None, help="Contig abundance table (CSV/TSV), aggregated to vOTUs"),
+    multigraph: bool = typer.Option(True, help="--multigraph: VirNest-MG; --no-multigraph: VirNest"),
+    distance_type: str = typer.Option("unifrac_unweighted", help="unifrac_unweighted, unifrac_weighted, jaccard or cosine"),
+    votu_thresholds: Optional[List[float]] = typer.Option(None, help=THRESHOLD_HELP),
+    min_protein_thresholds: List[int] = typer.Option([2], hidden=True, help=NO_EFFECT),
+    min_votu_size: int = typer.Option(0, help="Drop gene-sharing components with fewer contigs"),
+    weighted_votu: bool = typer.Option(False, help="Weight gene-sharing edges by 1 - distance (VirNest only)"),
+    e_value: float = typer.Option(1e-5, help="Keep protein hits with E-value <= this"),
+    bit_score: int = typer.Option(50, help="Keep protein hits with bit score >= this"),
+    protein_network_threshold: int = typer.Option(2, hidden=True, help=NO_EFFECT),
+    seed: int = typer.Option(42, help="Random seed of the nSBM fits (protein network and gene-sharing network)"),
+    weighted_proteins: bool = typer.Option(True, help="Use bit scores as edge covariates in the protein nSBM"),
+    weighted_tree: bool = typer.Option(True, help="Zero-length branches for padding nodes of the vOTU tree (the protein tree always uses them)"),
+    use_reference: bool = typer.Option(False, help="Add NCBI viral RefSeq v211 proteins and annotate vOTUs"),
+    reference_prefix: str = typer.Option("REFSEQ|", help="Prefix of reference sequence identifiers"),
 ):
-    """
-    Execute the complete VirNest pipeline starting from contigs/raw inputs.
-    """
-    from pathlib import Path
+    """Run the complete pipeline starting from contig sequences."""
+    _check_common(multigraph, distance_type, votu_thresholds, weighted_votu, seed, min_votu_size)
     from .run_virnest import run_virnest
 
     console.print("")
@@ -603,7 +615,6 @@ def run_complete_pipeline(
     console.print("")
 
     genome_file = str(validate_input_file(genome_file, [".fa", ".fasta", ".fna", ".gz"]))
-
     if abundance_matrix is not None:
         abundance_matrix = str(validate_input_file(abundance_matrix, [".csv", ".tsv", ".txt", ".gz"]))
 
@@ -626,6 +637,46 @@ def run_complete_pipeline(
         use_reference=use_reference,
         reference_prefix=reference_prefix,
     )
+
+
+@app.command(name="run-network",
+             help="Run VirNest or VirNest-MG from an existing protein similarity network "
+                  "(e.g. vConTACT2's protein_network.tab, as in the manuscript)")
+def run_from_network(
+    protein_network: str = typer.Argument(..., help="Protein hits, BLAST tabular (12 columns: query, target, ..., evalue, bitscore); .gz allowed"),
+    protein_mapping: str = typer.Argument(..., help="CSV/TSV with columns protein_id and contig_id; .gz allowed"),
+    output: str = typer.Argument(..., help="Output directory (must not contain results of another run)"),
+    multigraph: bool = typer.Option(True, help="--multigraph: VirNest-MG; --no-multigraph: VirNest"),
+    distance_type: str = typer.Option("unifrac_unweighted", help="unifrac_unweighted, unifrac_weighted, jaccard or cosine"),
+    votu_thresholds: Optional[List[float]] = typer.Option(None, help=THRESHOLD_HELP),
+    min_protein_component_size: int = typer.Option(60, help="Keep protein-network components with at least this many proteins"),
+    e_value: float = typer.Option(1e-5, help="Keep protein hits with E-value <= this"),
+    bit_score: int = typer.Option(50, help="Keep protein hits with bit score >= this"),
+    seed: int = typer.Option(42, help="Random seed of the nSBM fits (protein network and gene-sharing network)"),
+):
+    """Run the four pipeline steps on a protein network and a protein-to-contig mapping."""
+    _check_common(multigraph, distance_type, votu_thresholds, False, seed, 0)
+    if min_protein_component_size < 1:
+        raise typer.BadParameter("--min-protein-component-size must be >= 1")
+    network = validate_input_file(protein_network, [".m8", ".tab", ".tsv", ".csv", ".txt", ".gz"])
+    mapping = validate_input_file(protein_mapping, [".csv", ".tsv", ".txt", ".gz"])
+    out = Path(output)
+    if out.exists() and any(out.iterdir()):
+        raise typer.BadParameter(f"output directory {out} is not empty; use a new directory for each run")
+    thresholds = votu_thresholds or [0.1 if multigraph else 0.8]
+
+    from .run_virnest import compute_protein_clusters, compute_presence_absence, compute_distance, compute_votu
+
+    set_output_dir(str(out))
+    console.print(Rule(f"[bold cyan]VirNest{'-MG' if multigraph else ''} from a protein network[/bold cyan]", style="cyan"))
+    pc_df, pc_tree = compute_protein_clusters(str(network), multigraph, e_value, bit_score, 2,
+                                              min_protein_component_size, seed, distance_type)
+    pa = compute_presence_absence(str(mapping), multigraph, pc_df, 2, distance_type, [2])
+    dist = compute_distance(str(mapping), multigraph, pa, pc_tree, 2, distance_type,
+                            should_use_weighted_unifrac(distance_type), should_use_count_matrix(distance_type))
+    compute_votu(thresholds, multigraph, dist, distance_type, random_seed=seed)
+    console.print(f"[green]Done.[/green] vOTU hierarchy: {out / 'vOTU' / 'hierarchy'}")
+
 
 if __name__ == "__main__":
     app()

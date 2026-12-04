@@ -4,36 +4,58 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "virnest"
-version = "0.1.0"
-description = "Metagenomic virus clustering and hierarchy analysis"
+version = "0.2.0"
+description = "Hierarchical viral OTUs (vOTUs) from protein-sharing networks: VirNest and VirNest-MG"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.11"
+license = { file = "LICENSE" }
 authors = [
   { name = "Daniele Pugno" },
 ]
-# NOTE: graph-tool and unifrac are conda-only and cannot be listed here.
-# Install the full environment with: conda env create -f environment.yml
+keywords = ["virome", "metagenomics", "vOTU", "bacteriophage", "stochastic block model", "UniFrac"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Intended Audience :: Science/Research",
+]
+# graph-tool and unifrac are conda-only and cannot be listed here; install the verified
+# environment first (environment.yml), then `pip install .`. Versions: see environment.yml.
 dependencies = [
   "typer>=0.9",
   "rich>=13",
-  "pyyaml>=6",
   "requests>=2.28",
-  "numpy>=1.24",
+  "numpy>=1.24,<2",
   "pandas>=2.0",
-  "scipy>=1.10",
+  "scipy>=1.10,<1.14",
   "matplotlib>=3.7",
-  "seaborn>=0.12",
   "biopython>=1.81",
   "networkx>=3.1",
-  "scikit-learn>=1.3",
   "scikit-bio>=0.5.9",
   "biom-format>=2.1",
-  "toytree>=2.0",
-  "toyplot>=1.0",
+  "h5py",
 ]
+
+[project.optional-dependencies]
+viz = ["toytree>=2.0"]
+test = ["pytest>=7"]
+docs = ["sphinx>=7", "sphinx-rtd-theme", "myst-parser"]
+
+[project.urls]
+Homepage = "https://github.com/bio-datascience/VirNest"
+Documentation = "https://bio-datascience.github.io/VirNest"
+Issues = "https://github.com/bio-datascience/VirNest/issues"
 
 [project.scripts]
 virnest = "virnest.cli:app"
 
 [tool.setuptools.packages.find]
 include = ["virnest*"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "regression: scientific regression tests against frozen outputs (tests/regression; ~2 min)",
+]

@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use VirNest, please cite the article below and the software version you used."
+title: "VirNest: hierarchical viral OTUs from protein-sharing networks"
+type: software
+authors:
+  - family-names: Pugno
+    given-names: Daniele
+    affiliation: "LMU Munich; Institute of Computational Biology, Helmholtz Munich"
+  - family-names: Ru
+    given-names: Jinlong
+    affiliation: "Technical University of Munich; Institute of Virology, Helmholtz Munich"
+  - family-names: Deng
+    given-names: Li
+    affiliation: "Technical University of Munich; Institute of Virology, Helmholtz Munich"
+  - family-names: Müller
+    given-names: Christian L.
+    affiliation: "LMU Munich; Institute of Computational Biology, Helmholtz Munich; Flatiron Institute"
+version: "0.2.0"
+license: GPL-3.0-only
+repository-code: "https://github.com/bio-datascience/VirNest"
+keywords:
+  - virome
+  - metagenomics
+  - vOTU
+  - bacteriophage
+  - stochastic block model
+  - UniFrac
+preferred-citation:
+  type: article
+  title: "VirNest: Learning nested protein and virus representations from viral metagenomic data"
+  authors:
+    - family-names: Pugno
+      given-names: Daniele
+    - family-names: Ru
+      given-names: Jinlong
+    - family-names: Deng
+      given-names: Li
+    - family-names: Müller
+      given-names: Christian L.
+  journal: "BMC Bioinformatics (submitted)"
+  status: submitted

@@ -1,17 +1,19 @@
 # VirNest
 
+**Documentation: [bio-datascience.github.io/VirNest](https://bio-datascience.github.io/VirNest)**, with a detailed
+overview, installation, tutorials, all parameters and the API.
+
 <p align="center">
-  <img src="img/virnest_overview.png" alt="VirNest overview" width="700"/>
+  <img src="docs/_static/img/virnest_pipeline.png" alt="VirNest pipeline" width="700"/>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0"/></a>
   <img src="https://img.shields.io/badge/python-%3E%3D3.10-brightgreen" alt="Python ≥3.10"/>
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey" alt="Platform"/>
-  <a href="https://doi.org/10.5281/zenodo.20717679"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20717679.svg" alt="Zenodo data"/></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Intel)-lightgrey" alt="Platform"/>
 </p>
 
-> **Hierarchical virus clustering for metagenomic data** — VirNest estimates Virus Clusters (vOTUs) and their taxonomic hierarchy from viral contigs using protein-similarity networks, UniFrac distances, and nested Stochastic Block Models (nSBM).
+> **Hierarchical virus clustering for metagenomic data.** VirNest estimates Virus Clusters (vOTUs) and their taxonomic hierarchy from viral contigs using protein-similarity networks, UniFrac distances, and nested Stochastic Block Models (nSBM).
 
 ---
 
@@ -97,8 +99,8 @@ VirNest requires **conda** because two key dependencies (`graph-tool`, `unifrac`
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/gnopuz83/virnest.git
-cd virnest
+git clone https://github.com/bio-datascience/VirNest.git
+cd VirNest
 
 # 2. Create and activate the conda environment (≈10–20 min first time)
 conda env create -f environment.yml
@@ -107,6 +109,10 @@ conda activate virnest
 # 3. Install the VirNest package in editable mode
 pip install -e .
 ```
+
+**Apple Silicon (M1–M4)?** The pinned environment cannot be installed natively: conda-forge offers only
+unifrac builds that need numpy ≥ 2 for that platform, and the pipeline needs numpy < 2. Use Linux,
+an Intel Mac, a Linux container, or Colab.
 
 **Running on Google Colab?** Use the notebooks in [`notebooks/`](notebooks/) — they bootstrap the conda environment automatically via `condacolab`.
 
@@ -117,12 +123,17 @@ pip install -e .
 ### Command-line interface
 
 ```bash
-virnest run \
-  --genome-file    path/to/contigs.fasta \
-  --abundance-file path/to/abundance.tsv \
-  --output-dir     path/to/output/ \
-  --distance-type  unifrac_unweighted \
-  --multigraph                          # omit for single-tree VirNest
+# VirNest-MG (multigraph), threshold 0.1 as in the paper
+virnest run-pipeline path/to/contigs.fasta path/to/output/ \
+  --multigraph --votu-thresholds 0.1 \
+  --distance-type unifrac_unweighted \
+  --abundance-matrix path/to/abundance.tsv     # optional
+
+# VirNest (single graph), threshold 0.8 as in the paper
+virnest run-pipeline path/to/contigs.fasta path/to/output/ \
+  --no-multigraph --votu-thresholds 0.8
+
+virnest run-pipeline --help                     # all options
 ```
 
 ### Python API
@@ -136,9 +147,8 @@ run_virnest(
     output_dir       = "output/",
     distance_type    = "unifrac_unweighted",
     multigraph       = True,          # False for VirNest single-tree
-    use_reference    = True,
-    threshold_values = [0.8],
-    min_protein_component_size = 2,
+    threshold_values = [0.1],         # paper: 0.1 for VirNest-MG, 0.8 for VirNest
+    use_reference    = False,         # True: co-cluster with Viral RefSeq and transfer taxonomy
     random_seed      = 42,
 )
 ```
@@ -149,10 +159,10 @@ run_virnest(
 |-----------|---------|-------------|
 | `multigraph` | `True` | `True` = VirNestMG, `False` = VirNest |
 | `distance_type` | `unifrac_unweighted` | Distance metric for contig–contig graph |
-| `threshold_values` | `[0.8]` | UniFrac threshold(s) for graph construction |
-| `min_protein_component_size` | `2` | Minimum proteins per component to process |
-| `use_reference` | `True` | Annotate against ViralRefSeq |
-| `random_seed` | `42` | Reproducibility seed |
+| `threshold_values` | `[0.1]` for VirNestMG, `[0.8]` for VirNest | UniFrac threshold(s) for graph construction; the defaults are the values used in the paper |
+| `min_protein_component_size` | `60` | Minimum proteins per protein-network component to process |
+| `use_reference` | `False` | Co-cluster with Viral RefSeq and transfer taxonomy (genus from the finest level only, family up to level 3, with agreement scores) |
+| `random_seed` | `42` | Seed for the nSBM fit; with the same input and seed, results are identical |
 
 ---
 
@@ -182,7 +192,7 @@ All analyses from the paper can be reproduced using the Colab notebooks in [`not
 
 All input data and processed outputs are deposited at Zenodo:
 
-> **Zenodo record: [10.5281/zenodo.20717679](https://doi.org/10.5281/zenodo.20717679)**
+> **Zenodo record: [TODO — link after upload]**
 
 Expected Drive layout for the Colab notebooks:
 ```
@@ -228,4 +238,35 @@ If you use VirNest in your research, please cite:
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+VirNest is licensed under the [GNU General Public License v3.0](LICENSE).
+
+---
+
+## Running without the reference taxonomy
+
+`compute_votu` annotates the inferred vOTUs against the RefSeq taxonomy table
+(`ViralRefSeq-prokaryotes-v211.Merged-reference.csv`). That file is **not shipped with
+the package**, so a plain install has nothing to annotate against and the step fails at
+the very end of the pipeline. Two ways to proceed:
+
+**Point at a directory that has it**
+
+```bash
+export VIRNEST_REFERENCE_DIR=/path/to/reference_viral_genome
+```
+
+**Or skip the annotation entirely**
+
+```python
+from virnest.utils.config import get_global_config
+get_global_config().params.use_reference = False
+```
+
+The plain vOTU hierarchy (`vOTU_DF_treshold_<t>.csv.gz`) is written either way; only the
+extra `*.annotated.csv.gz` table is skipped.
+
+Skipping is the right choice when clustering a protein network that **already contains
+the reference genomes** — for example a vConTACT2 network built with
+`--db ProkaryoticViralRefSeq<version>-Merged`. In that case the annotation merge adds
+nothing: it keys on a `REFSEQ|` prefix on the contig id, which vConTACT2 identifiers do
+not carry, so every row comes back with `is_reference = False` and empty taxonomy.

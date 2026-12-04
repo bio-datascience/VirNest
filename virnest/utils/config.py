@@ -88,11 +88,12 @@ class InputPaths:
         self.RAW_DIR = root_dir.parent / "data" / "raw"
         
         self.GENOME_FILE = self.RAW_DIR / "genomes" / "filtered_5000_400_genus_similar_IBD.fasta"
-        self.ABUNDANCE_MATRIX_RAW = self.RAW_DIR / "abundance_matrix" / "Abundance_matrix.csv"
+        # Optional: set only when the user passes --abundance-matrix.
+        self.ABUNDANCE_MATRIX_RAW = None
     
     def validate(self) -> bool:
         """Check whether all required input files exist."""
-        required_files = [self.GENOME_FILE, self.ABUNDANCE_MATRIX_RAW]
+        required_files = [f for f in (self.GENOME_FILE, self.ABUNDANCE_MATRIX_RAW) if f is not None]
         missing_files = [f for f in required_files if not f.exists()]
         
         if missing_files:
@@ -160,7 +161,6 @@ class OutputPaths:
         
         self.VC_DF_DIR = self.VIRNEST_OUTPUT_DIR / "vOTU" / "hierarchy"
         self.VC_TREE_DIR = self.VIRNEST_OUTPUT_DIR / "vOTU" / "virus_tree"
-        self.ABUNDANCE_DIR = self.VIRNEST_OUTPUT_DIR / "abundance"
         self.TEMP_DIR = self.VIRNEST_OUTPUT_DIR / "temp"
         self.BIOM_DIR = self.TEMP_DIR / "biom"
     
@@ -178,8 +178,7 @@ class OutputPaths:
         """Create all output subdirectories required for the pipeline."""
         # Always create these directories (including VC_TREE_DIR for all methods)
         base_directories = [
-            self.VIRNEST_OUTPUT_DIR, self.PCS_DF_DIR, self.VC_DF_DIR, self.VC_TREE_DIR,
-            self.ABUNDANCE_DIR, self.TEMP_DIR
+            self.VIRNEST_OUTPUT_DIR, self.PCS_DF_DIR, self.VC_DF_DIR, self.VC_TREE_DIR, self.TEMP_DIR
         ]
         
         # Only create phylogenetic tree directories for UniFrac
@@ -230,7 +229,7 @@ class PipelineParameters:
     weighted_tree: bool = True
 
     # Reference augmentation
-    use_reference: bool = True
+    use_reference: bool = False  # same default as run_virnest() and the CLI
     reference_prefix: str = "REFSEQ|"
     
     def __post_init__(self):

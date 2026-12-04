@@ -1,0 +1,52 @@
+name: Scientific regression
+
+# The regression tests rerun the pipeline on small fixed inputs and compare with the outputs frozen
+# in tests/regression/expected/<platform>/ (about 3 min). Run by hand or weekly.
+# With freeze = true, the Linux job also writes expected outputs for linux-64 and uploads them as an
+# artifact, to be reviewed and committed (Linux is the reference platform).
+
+on:
+  workflow_dispatch:
+    inputs:
+      freeze:
+        description: "Freeze expected outputs on Linux and upload them as an artifact"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 3 * * 1"
+
+jobs:
+  regression:
+    name: regression (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            env_file: environment.yml
+          - os: macos-13
+            env_file: environment-osx-64.yml
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: ${{ matrix.env_file }}
+          environment-name: virnest
+          cache-environment: true
+      - run: pip install --no-deps .
+      - name: Freeze expected outputs (Linux, on request)
+        if: runner.os == 'Linux' && inputs.freeze
+        run: python -m tests.regression.cases freeze
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux' && inputs.freeze
+        with:
+          name: regression-expected-linux-64
+          path: tests/regression/expected/linux-64/
+      - name: Regression tests
+        run: pytest -q -m regression -rs

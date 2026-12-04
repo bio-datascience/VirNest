@@ -229,7 +229,8 @@ def run_prodigal():
     input_fasta = config.GENOME_FILE
     gbk_output = config.PRODIGAL_GBK
     protein_output = config.PRODIGAL_PROTEINS
-    reduced_fasta = input_fasta.parent / f"{input_fasta.name}"
+    # Prodigal reads a normalised copy written under the output folder; the input file is never modified.
+    reduced_fasta = config.GENE_PREDICTION_DIR / "input_contigs.fasta"
 
     # Step 1: Validation
     progress_tracker.log_step_start(1, "Validation", 
@@ -243,15 +244,23 @@ def run_prodigal():
         sys.exit(1)
 
     # Count contigs
-    all_records = list(SeqIO.parse(str(input_fasta), "fasta"))
-
-    SeqIO.write(all_records, reduced_fasta, "fasta")
+    if input_fasta.suffix == ".gz":
+        import gzip
+        with gzip.open(input_fasta, "rt") as handle:
+            all_records = list(SeqIO.parse(handle, "fasta"))
+    else:
+        all_records = list(SeqIO.parse(str(input_fasta), "fasta"))
+    if not all_records:
+        console.print(f"ERROR: no FASTA records found in {input_fasta}")
+        sys.exit(1)
 
     try:
         config.GENE_PREDICTION_DIR.mkdir(parents=True, exist_ok=True)
     except Exception as e:
         console.print(f"ERROR: Could not create directory {config.GENE_PREDICTION_DIR}: {e}")
         sys.exit(1)
+
+    SeqIO.write(all_records, reduced_fasta, "fasta")
 
     # Clean up previous outputs
     for file in [gbk_output, protein_output]:
