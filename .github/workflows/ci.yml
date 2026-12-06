@@ -14,7 +14,7 @@ jobs:
         include:
           - os: ubuntu-latest
             env_file: environment.yml
-          - os: macos-13            # Intel macOS (osx-64)
+          - os: macos-15-intel      # Intel macOS (osx-64); macos-13 was retired by GitHub
             env_file: environment-osx-64.yml
     defaults:
       run:
