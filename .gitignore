@@ -45,3 +45,4 @@ docs/_build/
 # The regression tests ship their small input (an IBD subset of the protein network)
 !tests/regression/data/
 !examples/03_real_virome/data/
+!examples/01_minimal/data/
