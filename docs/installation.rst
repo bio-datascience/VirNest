@@ -113,8 +113,12 @@ of :doc:`quickstart`.
 Google Colab
 ------------
 
-The notebooks in ``notebooks/`` install the environment in Colab with
-``condacolab``. Colab sets ``MPLBACKEND`` to a notebook backend that subprocesses
+In Colab, install ``condacolab`` (``pip install -q condacolab``, then
+``condacolab.install()``, which restarts the kernel). Then create a separate
+environment from the repository's ``environment.yml``
+(``mamba env create -p /usr/local/envs/virnest -f environment.yml``), install VirNest
+into it (``/usr/local/envs/virnest/bin/python -m pip install --no-deps .``) and run
+``/usr/local/envs/virnest/bin/virnest``. Colab sets ``MPLBACKEND`` to a notebook backend that subprocesses
 cannot use; set ``MPLBACKEND=Agg`` before calling ``virnest`` from a cell
 (``%env MPLBACKEND=Agg``).
 

@@ -33,13 +33,9 @@ overview, installation, tutorials, all parameters and the API.
 
 ## Overview
 
-VirNest provides a principled, graph-based framework for clustering viral metagenomic contigs into **Virus Operational Taxonomic Units (vOTUs)** and inferring a multi-level taxonomic hierarchy. It was applied to three independent cohort studies:
-
-| Study | Disease | Samples |
-|-------|---------|---------|
-| IBD   | Inflammatory Bowel Disease | n = see paper |
-| CRC   | Colorectal Cancer | n = see paper |
-| GvHD  | Graft-versus-Host Disease | n = see paper |
+VirNest provides a principled, graph-based framework for clustering viral metagenomic contigs into **Virus Operational Taxonomic Units (vOTUs)** and inferring a multi-level taxonomic hierarchy. In the paper it is evaluated on a simulated benchmark with known taxonomy (CAMISIM) and applied to
+two human gut virome cohorts: inflammatory bowel disease (113 samples) and colorectal cancer
+(57 samples).
 
 Two variants of the pipeline are provided:
 
@@ -114,7 +110,8 @@ pip install -e .
 unifrac builds that need numpy ≥ 2 for that platform, and the pipeline needs numpy < 2. Use Linux,
 an Intel Mac, a Linux container, or Colab.
 
-**Running on Google Colab?** Use the notebooks in [`notebooks/`](notebooks/) — they bootstrap the conda environment automatically via `condacolab`.
+**Running on Google Colab?** Install the same environment with `condacolab`; see the
+[installation guide](https://bio-datascience.github.io/VirNest/installation.html#google-colab).
 
 ---
 
@@ -168,61 +165,26 @@ run_virnest(
 
 ## Reproducing the Paper
 
-All analyses from the paper can be reproduced using the Colab notebooks in [`notebooks/`](notebooks/). Each notebook mounts your Google Drive, installs the environment, and runs the full pipeline end-to-end.
-
-| Notebook | Study | Variant |
-|----------|-------|---------|
-| [`IBD_VirNestMG.ipynb`](notebooks/IBD_VirNestMG.ipynb) | IBD | VirNestMG |
-| [`CRC_VirNestMG.ipynb`](notebooks/CRC_VirNestMG.ipynb) | CRC | VirNestMG |
-| [`GvHD_VirNestMG.ipynb`](notebooks/GvHD_VirNestMG.ipynb) | GvHD | VirNestMG |
-| [`IBD_VirNest.ipynb`](notebooks/IBD_VirNest.ipynb) | IBD | VirNest |
-| [`CRC_VirNest.ipynb`](notebooks/CRC_VirNest.ipynb) | CRC | VirNest |
-| [`GvHD_VirNest.ipynb`](notebooks/GvHD_VirNest.ipynb) | GvHD | VirNest |
-
-**To run:**
-1. Open any notebook in Google Colab.
-2. Run **Cell 0** once (bootstraps conda, triggers kernel restart).
-3. Run **Cells 1–5** top-to-bottom. The pipeline checkpoints each step — interrupted runs can be safely resumed.
-
-> The `VirNest` notebooks reuse Prodigal + MMseqs2 outputs from the corresponding `VirNestMG` run via symlink — run the MG variant first.
-
----
-
-## Data
-
-All input data and processed outputs are deposited at Zenodo:
-
-> **Zenodo record: [TODO — link after upload]**
-
-Expected Drive layout for the Colab notebooks:
-```
-MyDrive/Colab_Notebooks/Zenodo1/
-  data/
-    Virus/
-      IBD/Contigs/{Sequence,Abundance}/
-      CRC/Contigs/{Sequence,Abundance}/
-      GvHD/Contigs/{Sequence,Abundance}/
-    Bacteria/
-      IBD/   (16S abundance table)
-      CRC/
-      GvHD/
-  package/
-    Virnest_package.zip
-```
+The analyses of the paper, from the vOTU hierarchies to every table and figure, are in a separate
+repository: [bio-datascience/VirNest-analysis](https://github.com/bio-datascience/VirNest-analysis).
+Its large input files (contigs, protein networks, UniFrac matrices) are on Zenodo:
+[doi:10.5281/zenodo.24896557](https://doi.org/10.5281/zenodo.24896557).
+The paper's results were computed with VirNest 0.1.0; see the changelog for what changed since.
 
 ---
 
 ## Citation
 
-If you use VirNest in your research, please cite:
+If you use VirNest in your research, please cite the article and the VirNest version you used
+(`virnest version`; see also [`CITATION.cff`](CITATION.cff)):
 
 ```bibtex
-@article{virnest2025,
-  title   = {VirNest: Hierarchical virus clustering for metagenomic data},
-  author  = {Pugno, Daniele and others},
-  journal = {TODO},
-  year    = {2025},
-  doi     = {TODO}
+@article{pugno2026virnest,
+  title   = {Learning nested protein and virus representations from viral metagenomic data with {VirNest}},
+  author  = {Pugno, Daniele and Ru, Jinlong and Deng, Li and M{\"u}ller, Christian L.},
+  journal = {BMC Bioinformatics},
+  note    = {Submitted},
+  year    = {2026}
 }
 ```
 
@@ -230,7 +192,8 @@ If you use VirNest in your research, please cite:
 
 ## References
 
-- Whole-Virome Analysis Sheds Light on Viral Dark Matter in Inflammatory Bowel Disease — [DOI:10.1016/j.chom.2019.10.009](https://doi.org/10.1016/j.chom.2019.10.009)
+- Norman et al. (2015) Disease-specific alterations in the enteric virome in inflammatory bowel disease — [DOI:10.1016/j.cell.2015.01.002](https://doi.org/10.1016/j.cell.2015.01.002)
+- Hannigan et al. (2018) Diagnostic potential and interactive dynamics of the colorectal cancer virome — [DOI:10.1128/mBio.02248-18](https://doi.org/10.1128/mBio.02248-18)
 - vConTACT2: Virus clustering with network-based methods — [DOI:10.1038/s41587-019-0100-8](https://doi.org/10.1038/s41587-019-0100-8)
 - CAMISIM: Simulating metagenomes and microbial communities — [DOI:10.1186/s40168-019-0633-6](https://doi.org/10.1186/s40168-019-0633-6)
 

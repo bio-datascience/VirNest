@@ -7,8 +7,8 @@ Citing VirNest
 If you use VirNest, please cite the article and the VirNest version you used
 (``virnest version``):
 
-   Pugno D., Ru J., Deng L., Müller C. L. VirNest: Learning nested protein and
-   virus representations from viral metagenomic data. Submitted to *BMC
+   Pugno D., Ru J., Deng L., Müller C. L. Learning nested protein and virus
+   representations from viral metagenomic data with VirNest. Submitted to *BMC
    Bioinformatics*. DOI to be added.
 
 The repository contains a ``CITATION.cff`` file with the same information.

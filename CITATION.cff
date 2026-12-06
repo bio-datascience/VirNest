@@ -27,7 +27,7 @@ keywords:
   - UniFrac
 preferred-citation:
   type: article
-  title: "VirNest: Learning nested protein and virus representations from viral metagenomic data"
+  title: "Learning nested protein and virus representations from viral metagenomic data with VirNest"
   authors:
     - family-names: Pugno
       given-names: Daniele
