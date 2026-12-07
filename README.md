@@ -75,17 +75,9 @@ Viral contigs (FASTA) + Abundance matrix
   Step 5 ─ Annotation via ViralRefSeq
 ```
 
-<p align="center">
-  <img src="img/virnest_method.png" alt="VirNest method" width="600"/>
-</p>
-
 ### VirNestMG variant
 
 VirNestMG constructs a **multigraph** over protein components, running separate nSBM hierarchies per component before merging them into a unified vOTU table.
-
-<p align="center">
-  <img src="img/virnest_mg_method.png" alt="VirNestMG method" width="600"/>
-</p>
 
 ---
 
