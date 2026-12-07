@@ -107,8 +107,8 @@ your platform (see :doc:`reproducibility`):
 
    MPLBACKEND=Agg pytest -q tests
 
-All tests should pass (46 at the time of writing). Then run the 20-second example
-of :doc:`quickstart`.
+All tests should pass (46 at the time of writing). Then run the example
+of :doc:`quickstart` (about 30 seconds).
 
 Google Colab
 ------------

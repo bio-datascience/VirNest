@@ -169,7 +169,10 @@ The analyses of the paper, from the vOTU hierarchies to every table and figure, 
 repository: [bio-datascience/VirNest-analysis](https://github.com/bio-datascience/VirNest-analysis).
 Its large input files (contigs, protein networks, UniFrac matrices) are on Zenodo:
 [doi:10.5281/zenodo.24896557](https://doi.org/10.5281/zenodo.24896557).
-The paper's results were computed with VirNest 0.1.0; see the changelog for what changed since.
+The paper's results were computed with VirNest 0.1.0
+([doi:10.5281/zenodo.20717679](https://doi.org/10.5281/zenodo.20717679)); see the changelog for
+what changed since. All VirNest releases are archived on Zenodo:
+[doi:10.5281/zenodo.20717678](https://doi.org/10.5281/zenodo.20717678).
 
 ---
 

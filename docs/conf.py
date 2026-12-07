@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # -- Project information -----------------------------------------------------
 project = "VirNest"
 author = "Daniele Pugno"
+copyright = "2026, Daniele Pugno and the VirNest authors"
 try:
     from importlib.metadata import version as _version
     release = _version("virnest")

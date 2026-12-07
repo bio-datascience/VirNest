@@ -55,7 +55,7 @@ Where to start
 --------------
 
 * New users: :doc:`overview` (concepts), :doc:`installation`, then
-  :doc:`quickstart` (a 1-minute example).
+  :doc:`quickstart` (an example that runs in about 30 seconds).
 * Running your own data: :doc:`inputs`, :doc:`tutorial_virnest_mg`,
   :doc:`real_data`, :doc:`parameters` and :doc:`outputs`.
 * Choosing between VirNest, VirNest-MG and the distances: :doc:`choosing_mode`.
@@ -69,6 +69,7 @@ The three examples in the ``examples/`` folder of the repository are described i
 .. toctree::
    :maxdepth: 2
    :caption: User guide
+   :hidden:
 
    overview
    installation
@@ -85,6 +86,7 @@ The three examples in the ``examples/`` folder of the repository are described i
 .. toctree::
    :maxdepth: 2
    :caption: Reference
+   :hidden:
 
    api
    computational_requirements

@@ -12,6 +12,9 @@ If you use VirNest, please cite the article and the VirNest version you used
    Bioinformatics*. DOI to be added.
 
 The repository contains a ``CITATION.cff`` file with the same information.
+Every VirNest release is archived on Zenodo with its own DOI; all versions:
+https://doi.org/10.5281/zenodo.20717678. The manuscript's results were computed
+with VirNest 0.1.0 (https://doi.org/10.5281/zenodo.20717679).
 
 Please also cite the tools that VirNest runs:
 
